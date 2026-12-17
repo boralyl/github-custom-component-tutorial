@@ -6,6 +6,6 @@
   "dependencies": [],
   "documentation": "https://github.com/boralyl/github-custom-component-tutorial",
   "iot_class": "cloud_polling",
-  "requirements": ["gidgethub[aiohttp]", "cryptography"],
+  "requirements": ["gidgethub[aiohttp]"],
   "version": "1.0.2"
 }
