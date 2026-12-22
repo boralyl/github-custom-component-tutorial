@@ -2,6 +2,7 @@ name: Python package
 
 on:
   push:
+  pull_request:
   schedule:
     - cron: "30 16 * * WED"
 
@@ -23,6 +24,15 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --locked
+
+      - name: Run ruff check
+        run: uv run ruff check --output-format=github .
+
+      - name: Run ruff format
+        run: uv run ruff format --check .
+
+      - name: Run mypy
+        run: uv run mypy custom_components
 
       - name: Run pytest
         run: uv run pytest

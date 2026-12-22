@@ -15,3 +15,6 @@ coverage.xml
 # Local environments
 .venv/
 venv/
+
+# Local implementation plans
+plans/

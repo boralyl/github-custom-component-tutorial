@@ -7,17 +7,22 @@ license = "MIT"
 requires-python = ">=3.14.2"
 dependencies = [
     # From our manifest.json for our custom component
-    "gidgethub[aiohttp]==6.0.0",
+    "gidgethub[aiohttp]==6.0.1",
 ]
 
 [dependency-groups]
 dev = [
-    # Pinned to match homeassistant's own pin
-    "cryptography==50.0.1",
     "pre-commit",
-    # Strictly for tests. This also pins homeassistant, pytest, pytest-asyncio,
-    # pytest-cov and coverage to the versions HA itself tests with.
-    "pytest-homeassistant-custom-component==0.13.374",
+    # Strictly for tests. Each release pins exactly one homeassistant version,
+    # plus the pytest and pytest-asyncio versions HA itself tests with. Keep the
+    # pin exact: the PyPI name also carries unrelated 2020 releases (0.1.x).
+    "pytest-homeassistant==2026.12.3",
+    # Not pulled in by pytest-homeassistant, but addopts uses --cov
+    "pytest-cov",
+    # Type checking. Bump alongside pytest-homeassistant to core's pin
+    "mypy==2.4.1",
+    # Keep in sync with the ruff-pre-commit rev in .pre-commit-config.yaml
+    "ruff==0.17.2",
     # Ubuntu 26.04 runners no longer ship legacy zones (e.g. US/Pacific) used by the HA test harness
     "tzdata",
 ]
@@ -56,7 +61,11 @@ combine-as-imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 norecursedirs = [".git"]
-addopts = "--cov=custom_components"
+# -p no:respx: respx's auto-loaded pytest plugin imports httpx before
+# homeassistant can alias it to httpx2, which aborts the test run. We don't
+# use its respx_mock fixture; `import respx` in a test still works.
+addopts = "--cov=custom_components -p no:respx"
+pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 
@@ -75,7 +84,6 @@ show_missing = true
 
 [tool.mypy]
 python_version = "3.14"
-ignore_errors = true
 follow_imports = "silent"
 ignore_missing_imports = true
 warn_incomplete_stub = true
