@@ -19,6 +19,8 @@ dev = [
     "pytest-homeassistant==2026.12.3",
     # Not pulled in by pytest-homeassistant, but addopts uses --cov
     "pytest-cov",
+    # Type checking. Bump alongside pytest-homeassistant to core's pin
+    "mypy==2.4.1",
     # Keep in sync with the ruff-pre-commit rev in .pre-commit-config.yaml
     "ruff==0.17.2",
     # Ubuntu 26.04 runners no longer ship legacy zones (e.g. US/Pacific) used by the HA test harness
@@ -82,7 +84,6 @@ show_missing = true
 
 [tool.mypy]
 python_version = "3.14"
-ignore_errors = true
 follow_imports = "silent"
 ignore_missing_imports = true
 warn_incomplete_stub = true

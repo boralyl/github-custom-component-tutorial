@@ -55,7 +55,6 @@ _______________ coverage: platform linux, python 3.14.10-final-0 _______________
 
 Name                                             Stmts   Miss  Cover   Missing
 ------------------------------------------------------------------------------
-custom_components/__init__.py                        0      0   100%
 custom_components/github_custom/__init__.py         26      1    96%   39
 custom_components/github_custom/config_flow.py      60     19    68%   49-50, 148-186
 custom_components/github_custom/const.py            18      0   100%

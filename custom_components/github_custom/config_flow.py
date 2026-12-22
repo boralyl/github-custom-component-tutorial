@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_registry import (
     async_entries_for_config_entry,
     async_get,
 )
-import voluptuous as vol
+import probatio as vol
 
 from .const import CONF_REPOS, DOMAIN
 
@@ -35,7 +35,7 @@ REPO_SCHEMA = vol.Schema(
 OPTIONS_SHCEMA = vol.Schema({vol.Optional(CONF_NAME, default="foo"): cv.string})
 
 
-async def validate_path(path: str, access_token: str, hass: core.HassJob) -> None:
+async def validate_path(path: str, access_token: str, hass: core.HomeAssistant) -> None:
     """Validate a GitHub repo path.
 
     Raises a ValueError if the path is invalid.
@@ -66,7 +66,7 @@ async def validate_auth(access_token: str, hass: core.HomeAssistant) -> None:
 class GithubCustomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Github Custom config flow."""
 
-    data: dict[str, Any] | None
+    data: dict[str, Any]
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None):
         """Handle a flow initiated by the user via the user interface."""
@@ -130,8 +130,8 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
     """Handles options flow for the component."""
 
     async def async_step_init(
-        self, user_input: dict[str, Any] = None
-    ) -> dict[str, Any]:
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
         """Manage the options for the custom component."""
         errors: dict[str, str] = {}
         # Grab all configured repos from the entity registry so we can populate the
