@@ -1,6 +1,5 @@
 {
   "name": "Github Custom",
   "render_readme": true,
-  "iot_class": "Cloud Polling",
   "homeassistant": "2026.12.0"
 }
