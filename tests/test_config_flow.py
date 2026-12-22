@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 from gidgethub import BadRequest
 from homeassistant.const import CONF_ACCESS_TOKEN, CONF_NAME, CONF_PATH
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.github_custom import config_flow
 from custom_components.github_custom.const import CONF_REPOS, DOMAIN
