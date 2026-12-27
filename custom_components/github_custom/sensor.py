@@ -1,6 +1,5 @@
 """GitHub sensor platform."""
 
-from collections.abc import Callable
 from datetime import timedelta
 import logging
 from typing import Any
@@ -9,19 +8,13 @@ from aiohttp import ClientError
 import gidgethub
 from gidgethub.aiohttp import GitHubAPI
 from homeassistant import config_entries, core
-from homeassistant.components.sensor import PLATFORM_SCHEMA
 from homeassistant.const import (
     ATTR_NAME,
     CONF_ACCESS_TOKEN,
-    CONF_NAME,
     CONF_PATH,
-    CONF_URL,
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.entity import Entity
-from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
-import probatio as vol
 
 from .const import (
     ATTR_CLONES,
@@ -39,25 +32,12 @@ from .const import (
     ATTR_STARGAZERS,
     ATTR_VIEWS,
     ATTR_VIEWS_UNIQUE,
-    CONF_REPOS,
-    DOMAIN,
+    SUBENTRY_TYPE_REPOSITORY,
 )
 
 _LOGGER = logging.getLogger(__name__)
 # Time between updating data from GitHub
 SCAN_INTERVAL = timedelta(minutes=10)
-
-REPO_SCHEMA = vol.Schema(
-    {vol.Required(CONF_PATH): cv.string, vol.Optional(CONF_NAME): cv.string}
-)
-
-PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend(
-    {
-        vol.Required(CONF_ACCESS_TOKEN): cv.string,
-        vol.Required(CONF_REPOS): vol.All(cv.ensure_list, [REPO_SCHEMA]),
-        vol.Optional(CONF_URL): cv.url,
-    }
-)
 
 
 async def async_setup_entry(
@@ -66,27 +46,16 @@ async def async_setup_entry(
     async_add_entities,
 ) -> None:
     """Set up sensors from a config entry created in the integrations UI."""
-    config = hass.data[DOMAIN][config_entry.entry_id]
-    # Update our config to include new repos and remove those that have been removed.
-    if config_entry.options:
-        config.update(config_entry.options)
     session = async_get_clientsession(hass)
-    github = GitHubAPI(session, "requester", oauth_token=config[CONF_ACCESS_TOKEN])
-    sensors = [GitHubRepoSensor(github, repo) for repo in config[CONF_REPOS]]
-    async_add_entities(sensors, update_before_add=True)
-
-
-async def async_setup_platform(
-    hass: core.HomeAssistant,
-    config: ConfigType,
-    async_add_entities: Callable,
-    discovery_info: DiscoveryInfoType | None = None,
-) -> None:
-    """Set up the sensor platform."""
-    session = async_get_clientsession(hass)
-    github = GitHubAPI(session, "requester", oauth_token=config[CONF_ACCESS_TOKEN])
-    sensors = [GitHubRepoSensor(github, repo) for repo in config[CONF_REPOS]]
-    async_add_entities(sensors, update_before_add=True)
+    github = GitHubAPI(
+        session, "requester", oauth_token=config_entry.data[CONF_ACCESS_TOKEN]
+    )
+    for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_REPOSITORY):
+        async_add_entities(
+            [GitHubRepoSensor(github, {"path": subentry.data[CONF_PATH]})],
+            update_before_add=True,
+            config_subentry_id=subentry.subentry_id,
+        )
 
 
 class GitHubRepoSensor(Entity):

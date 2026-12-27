@@ -1,6 +1,7 @@
 {
   "domain": "github_custom",
   "name": "Github Custom",
+  "categories": ["computers_network.cloud_developer_tools"],
   "codeowners": ["@boralyl"],
   "config_flow": true,
   "dependencies": [],

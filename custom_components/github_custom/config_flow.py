@@ -1,202 +1,97 @@
 """Config flow for the GitHub Custom component."""
 
-from copy import deepcopy
-import logging
 from typing import Any
 
-from gidgethub import BadRequest
-from gidgethub.aiohttp import GitHubAPI
-from homeassistant import config_entries, core
-from homeassistant.const import CONF_ACCESS_TOKEN, CONF_NAME, CONF_PATH, CONF_URL
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+)
+from homeassistant.const import CONF_ACCESS_TOKEN, CONF_PATH
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
-import homeassistant.helpers.config_validation as cv
-from homeassistant.helpers.entity_registry import (
-    async_entries_for_config_entry,
-    async_get,
+import probatio
+
+from .api import (
+    CannotConnect,
+    InvalidAuth,
+    RepoNotFound,
+    async_get_repository,
+    async_get_user,
+    create_client,
 )
-import probatio as vol
+from .const import CONF_REPO_ID, DOMAIN, SUBENTRY_TYPE_REPOSITORY
 
-from .const import CONF_REPOS, DOMAIN
-
-_LOGGER = logging.getLogger(__name__)
-
-AUTH_SCHEMA = vol.Schema(
-    {vol.Required(CONF_ACCESS_TOKEN): cv.string, vol.Optional(CONF_URL): cv.string}
-)
-REPO_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_PATH): cv.string,
-        vol.Optional(CONF_NAME): cv.string,
-        vol.Optional("add_another"): cv.boolean,
-    }
-)
-
-OPTIONS_SHCEMA = vol.Schema({vol.Optional(CONF_NAME, default="foo"): cv.string})
+USER_SCHEMA = probatio.Schema({probatio.Required(CONF_ACCESS_TOKEN): str})
+REPOSITORY_SCHEMA = probatio.Schema({probatio.Required(CONF_PATH): str})
 
 
-async def validate_path(path: str, access_token: str, hass: core.HomeAssistant) -> None:
-    """Validate a GitHub repo path.
+class GithubCustomConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Add a GitHub account."""
 
-    Raises a ValueError if the path is invalid.
-    """
-    if len(path.split("/")) != 2:
-        raise ValueError
-    session = async_get_clientsession(hass)
-    gh = GitHubAPI(session, "requester", oauth_token=access_token)
-    try:
-        await gh.getitem(f"repos/{path}")
-    except BadRequest:
-        raise ValueError
+    VERSION = 2
 
-
-async def validate_auth(access_token: str, hass: core.HomeAssistant) -> None:
-    """Validate a GitHub access token.
-
-    Raises a ValueError if the auth token is invalid.
-    """
-    session = async_get_clientsession(hass)
-    gh = GitHubAPI(session, "requester", oauth_token=access_token)
-    try:
-        await gh.getitem("repos/home-assistant/core")
-    except BadRequest:
-        raise ValueError
-
-
-class GithubCustomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Github Custom config flow."""
-
-    data: dict[str, Any]
-
-    async def async_step_user(self, user_input: dict[str, Any] | None = None):
-        """Handle a flow initiated by the user via the user interface."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            try:
-                await validate_auth(user_input[CONF_ACCESS_TOKEN], self.hass)
-            except ValueError:
-                errors["base"] = "auth"
-            if not errors:
-                # Input is valid, set data.
-                self.data = user_input
-                self.data[CONF_REPOS] = []
-                # Return the form of the next step.
-                return await self.async_step_repo()
-
-        return self.async_show_form(
-            step_id="user", data_schema=AUTH_SCHEMA, errors=errors
-        )
-
-    async def async_step_repo(self, user_input: dict[str, Any] | None = None):
-        """Second step in config flow to add a repo to watch."""
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            # Validate the path.
-            try:
-                await validate_path(
-                    user_input[CONF_PATH], self.data[CONF_ACCESS_TOKEN], self.hass
-                )
-            except ValueError:
-                errors["base"] = "invalid_path"
-
-            if not errors:
-                # Input is valid, set data.
-                self.data[CONF_REPOS].append(
-                    {
-                        "path": user_input[CONF_PATH],
-                        "name": user_input.get(CONF_NAME, user_input[CONF_PATH]),
-                    }
-                )
-                # If user ticked the box show this form again so they can add an
-                # additional repo.
-                if user_input.get("add_another", False):
-                    return await self.async_step_repo()
-
-                # User is done adding repos, create the config entry.
-                return self.async_create_entry(title="GitHub Custom", data=self.data)
-
-        return self.async_show_form(
-            step_id="repo", data_schema=REPO_SCHEMA, errors=errors
-        )
-
-    @staticmethod
+    @classmethod
     @callback
-    def async_get_options_flow(config_entry):
-        """Get the options flow for this handler."""
-        return OptionsFlowHandler()
+    def async_get_supported_subentry_types(
+        cls, config_entry: ConfigEntry
+    ) -> dict[str, type[ConfigSubentryFlow]]:
+        """Return the subentry types an account can hold."""
+        return {SUBENTRY_TYPE_REPOSITORY: RepositorySubentryFlow}
 
-
-class OptionsFlowHandler(config_entries.OptionsFlow):
-    """Handles options flow for the component."""
-
-    async def async_step_init(
+    async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
-        """Manage the options for the custom component."""
+    ) -> ConfigFlowResult:
+        """Ask for an access token and create the account entry."""
         errors: dict[str, str] = {}
-        # Grab all configured repos from the entity registry so we can populate the
-        # multi-select dropdown that will allow a user to remove a repo.
-        entity_registry = async_get(self.hass)
-        entries = async_entries_for_config_entry(
-            entity_registry, self.config_entry.entry_id
-        )
-        # Default value for our multi-select.
-        all_repos = {e.entity_id: e.original_name for e in entries}
-        repo_map = {e.entity_id: e for e in entries}
-
         if user_input is not None:
-            updated_repos = deepcopy(self.config_entry.data[CONF_REPOS])
-
-            # Remove any unchecked repos.
-            removed_entities = [
-                entity_id
-                for entity_id in repo_map.keys()
-                if entity_id not in user_input["repos"]
-            ]
-            for entity_id in removed_entities:
-                # Unregister from HA
-                entity_registry.async_remove(entity_id)
-                # Remove from our configured repos.
-                entry = repo_map[entity_id]
-                entry_path = entry.unique_id
-                updated_repos = [e for e in updated_repos if e["path"] != entry_path]
-
-            if user_input.get(CONF_PATH):
-                # Validate the path.
-                access_token = self.hass.data[DOMAIN][self.config_entry.entry_id][
-                    CONF_ACCESS_TOKEN
-                ]
-                try:
-                    await validate_path(user_input[CONF_PATH], access_token, self.hass)
-                except ValueError:
-                    errors["base"] = "invalid_path"
-
-                if not errors:
-                    # Add the new repo.
-                    updated_repos.append(
-                        {
-                            "path": user_input[CONF_PATH],
-                            "name": user_input.get(CONF_NAME, user_input[CONF_PATH]),
-                        }
-                    )
-
-            if not errors:
-                # Value of data will be set on the options property of our config_entry
-                # instance.
+            access_token = user_input[CONF_ACCESS_TOKEN].strip()
+            client = create_client(self.hass, access_token)
+            try:
+                user = await async_get_user(client)
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                await self.async_set_unique_id(str(user.id))
+                self._abort_if_unique_id_configured()
                 return self.async_create_entry(
-                    title="",
-                    data={CONF_REPOS: updated_repos},
+                    title=user.login, data={CONF_ACCESS_TOKEN: access_token}
                 )
 
-        options_schema = vol.Schema(
-            {
-                vol.Optional("repos", default=list(all_repos.keys())): cv.multi_select(
-                    all_repos
-                ),
-                vol.Optional(CONF_PATH): cv.string,
-                vol.Optional(CONF_NAME): cv.string,
-            }
-        )
         return self.async_show_form(
-            step_id="init", data_schema=options_schema, errors=errors
+            step_id="user", data_schema=USER_SCHEMA, errors=errors
+        )
+
+
+class RepositorySubentryFlow(ConfigSubentryFlow):
+    """Add a repository to a GitHub account."""
+
+    async def async_step_user(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Ask for a repository path and create the repository subentry."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            client = create_client(self.hass, self._get_entry().data[CONF_ACCESS_TOKEN])
+            try:
+                repository = await async_get_repository(client, user_input[CONF_PATH])
+            except InvalidAuth:
+                errors["base"] = "invalid_auth"
+            except RepoNotFound:
+                errors["base"] = "repo_not_found"
+            except CannotConnect:
+                errors["base"] = "cannot_connect"
+            else:
+                # Home Assistant aborts if the account already has this unique ID.
+                return self.async_create_entry(
+                    title=repository.path,
+                    data={CONF_PATH: repository.path, CONF_REPO_ID: repository.id},
+                    unique_id=str(repository.id),
+                )
+
+        return self.async_show_form(
+            step_id="user", data_schema=REPOSITORY_SCHEMA, errors=errors
         )
