@@ -20,4 +20,6 @@ ATTR_VIEWS_UNIQUE = "views_unique"
 
 BASE_API_URL = "https://api.github.com"
 
-CONF_REPOS = "repositories"
+CONF_REPO_ID = "repo_id"
+
+SUBENTRY_TYPE_REPOSITORY = "repository"

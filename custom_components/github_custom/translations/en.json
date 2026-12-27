@@ -1,42 +1,49 @@
 {
   "config": {
+    "abort": {
+      "already_configured": "This GitHub account is already configured."
+    },
     "error": {
-      "auth": "The auth token provided is not valid.",
-      "invalid_path": "The path provided is not valid. Should be in the format `user/repo-name`."
+      "cannot_connect": "Could not get an answer from GitHub. Try again in a few minutes.",
+      "invalid_auth": "GitHub rejected the access token."
     },
     "step": {
       "user": {
+        "title": "Connect a GitHub account",
+        "description": "Repositories are added to the account afterwards.",
         "data": {
-          "access_token": "GitHub Access Token",
-          "url": "GitHub Enterprise server URL"
+          "access_token": "Access token"
         },
-        "description": "Enter your GitHub credentials.",
-        "title": "Authentication"
-      },
-      "repo": {
-        "data": {
-          "add_another": "Add another repo?",
-          "path": "Path to the repository e.g. home-assistant/core",
-          "name": "Name of the sensor."
-        },
-        "description": "Add a GitHub repo, check the box to add another.",
-        "title": "Add GitHub Repository"
+        "data_description": {
+          "access_token": "A GitHub personal access token that can read the repositories you want to monitor."
+        }
       }
     }
   },
-  "options": {
-    "error": {
-      "invalid_path": "The path provided is not valid. Should be in the format `user/repo-name` and should be a valid github repository."
-    },
-    "step": {
-      "init": {
-        "title": "Manage Repos",
-        "data": {
-          "repos": "Existing Repos: Uncheck any repos you want to remove.",
-          "path": "New Repo: Path to the repository e.g. home-assistant/core",
-          "name": "New Repo: Name of the sensor."
-        },
-        "description": "Remove existing repos or add a new repo."
+  "config_subentries": {
+    "repository": {
+      "abort": {
+        "already_configured": "This repository is already configured for this account."
+      },
+      "entry_type": "Repository",
+      "error": {
+        "cannot_connect": "Could not get an answer from GitHub. Try again in a few minutes.",
+        "invalid_auth": "GitHub rejected the account's access token.",
+        "repo_not_found": "Repository not found. Enter it as owner/name, and check that the account's access token can read it."
+      },
+      "initiate_flow": {
+        "user": "Add repository"
+      },
+      "step": {
+        "user": {
+          "title": "Add a repository",
+          "data": {
+            "path": "Repository"
+          },
+          "data_description": {
+            "path": "The repository to monitor, as owner/name. For example: home-assistant/core."
+          }
+        }
       }
     }
   }
